@@ -33,7 +33,8 @@ namespace AndarAPe
         static Vector3 _ultimoChao;
         // Dentro do ônibus (coordenadas de Veiculo.Raiz).
         static bool _dentro;
-        static Vector3 _local, _velLocal, _localMotorista;
+        static Vector3 _local, _velLocal, _localMotorista, _localBancoAlcancavel;
+        static bool _temBancoAlcancavel;
         static float _yawLocal, _altura, _vy;
         static float _passo;
         static float _proximaDica;
@@ -104,11 +105,13 @@ namespace AndarAPe
 
             var cam = orbit.transform;
             var raiz = Veiculo.Raiz;
-            Vector3 olhosDentro = cam.position;
-            _localMotorista = raiz.InverseTransformPoint(olhosDentro);
+            _localMotorista = Interior.PosicaoMotorista(raiz, cam);
+            Vector3 olhosDentro = raiz.TransformPoint(_localMotorista);
             // Do banco do motorista para o ponto de caminho dos passageiros mais próximo, no salão. Ônibus sem
             // caminhos (o jogador não conseguiria andar dentro): direto para fora, ao lado da porta.
             bool dentro = Interior.TemCaminhos && Interior.PontoMaisProximo(_localMotorista, out _local);
+            _temBancoAlcancavel = dentro;
+            _localBancoAlcancavel = dentro ? _local : _localMotorista;
             Vector3 pe = default, olhar = default;
             if (dentro) pe = raiz.TransformPoint(_local);
             else if (!PontoDeSaida(olhosDentro, out pe, out olhar))
@@ -294,7 +297,13 @@ namespace AndarAPe
         {
             if (!_dentro) return false;
             var d = _local - _localMotorista;
-            return new Vector2(d.x, d.z).magnitude <= 1.6f;
+            if (new Vector2(d.x, d.z).magnitude <= 1.8f) return true;
+            if (_temBancoAlcancavel)
+            {
+                var db = _local - _localBancoAlcancavel;
+                if (new Vector2(db.x, db.z).magnitude <= 1.6f) return true;
+            }
+            return false;
         }
 
         internal static bool Subir(bool forcar)
@@ -448,6 +457,10 @@ namespace AndarAPe
 
             if (ent.sqrMagnitude > 0.01f && TentarEntrar(alvo)) return;
 
+            // Mantém rotação e estado de agachamento no GameObject para o multiplayer ler sem dependência direta.
+            t.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            t.localScale = new Vector3(1f, _agachado ? 0.65f : 1f, 1f);
+
             // Balanço da cabeça: fase pela distância andada no chão.
             float v = horiz.magnitude;
             if (chao && v > 0.2f) _passo += v * dt / (correr ? 0.85f : 0.65f) * Mathf.PI;
@@ -529,6 +542,8 @@ namespace AndarAPe
             if (_altura <= 0f) { _altura = 0f; _vy = 0f; }
             _local = n;
             _corpo.transform.position = raiz.TransformPoint(_local);
+            _corpo.transform.rotation = Quaternion.Euler(0f, Mathf.Repeat(_yawLocal + YawOnibus(), 360f), 0f);
+            _corpo.transform.localScale = new Vector3(1f, _agachado ? 0.65f : 1f, 1f);
 
             float v = new Vector2(_velLocal.x, _velLocal.z).magnitude;
             if (_altura <= 0f && v > 0.2f) _passo += v * dt / (correr ? 0.85f : 0.65f) * Mathf.PI;

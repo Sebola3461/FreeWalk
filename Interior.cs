@@ -81,9 +81,18 @@ namespace AndarAPe
                 }
             }
             _pisoSalao = ySalao > float.MinValue ? ySalao : _caixa.min.y + 0.7f;
+            // Ônibus de piso baixo / motor traseiro têm degrau elevado no fundo; filtrar só por _pisoSalao - 0,08
+            // descartava todo o corredor dianteiro e fazia o jogador nascer no fundo do ônibus.
+            float yMinInterno = Mathf.Min(_pisoSalao - 0.08f, _caixa.min.y + 0.25f);
             foreach (var g in grupos.Values)
                 foreach (var p in g.Values)
-                    if (p.y > _pisoSalao - 0.08f && DentroXZ(p, 0.05f)) _pontosSalao.Add(p);
+                    if (p.y >= yMinInterno && DentroXZ(p, 0.12f)) _pontosSalao.Add(p);
+            if (_pontosSalao.Count == 0)
+            {
+                foreach (var g in grupos.Values)
+                    foreach (var p in g.Values)
+                        if (DentroXZ(p, 0.05f)) _pontosSalao.Add(p);
+            }
 
             // Portas: a faixa em z é a dos pontos de caminho junto à parede (degraus), com folga para a folha.
             int maxDir = 0, maxEsq = 0;
@@ -186,6 +195,38 @@ namespace AndarAPe
             if (melhor <= raio * raio) return l;
             var r = perto + (p - perto).normalized * raio;
             return new Vector3(r.x, l.y, r.y);
+        }
+
+        /// <summary>
+        /// Posição local real do posto do motorista: usa a câmera atual apenas quando ela já está na cabine dianteira;
+        /// se o jogador apertou para descer em câmera externa, traseira ou livre, estima pela dianteira esquerda da carroceria
+        /// (ou pelo volante/câmera do motorista do modelo) para nunca nascer no fundo nem travar fora do banco.
+        /// </summary>
+        internal static Vector3 PosicaoMotorista(Transform raiz, Transform cam)
+        {
+            Atualizar();
+            if (cam != null && Il2Cpp.MouseOrbitCSHARP.tahNaCameraInterna && !Il2Cpp.MouseOrbitCSHARP.tahNaCameraLivre)
+            {
+                var lCam = raiz.InverseTransformPoint(cam.position);
+                if (DentroXZ(lCam, 0f) && lCam.z >= _caixa.center.z - 0.5f)
+                    return lCam;
+            }
+
+            // Tenta achar o volante ou câmera do motorista na metade dianteira do ônibus.
+            foreach (var t in raiz.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name.ToLowerInvariant();
+                if (!n.Contains("volante") && !n.Contains("steering") && !n.Contains("cameramotorista") && n != "cam1" && n != "camera1")
+                    continue;
+                var l = raiz.InverseTransformPoint(t.position);
+                if (DentroXZ(l, -0.2f) && l.z >= _caixa.center.z)
+                    return new Vector3(l.x, l.y, l.z - 0.35f);
+            }
+
+            // Fallback seguro: posto do motorista na dianteira esquerda da carroceria.
+            float zFrente = _caixa.max.z - Mathf.Min(1.6f, _caixa.extents.z * 0.35f);
+            float xEsq = _caixa.center.x - _caixa.extents.x * 0.42f;
+            return new Vector3(xEsq, _pisoSalao + 1.15f, zFrente);
         }
 
         /// <summary>Ponto do salão mais perto de um ponto local (para nascer ao sair do banco do motorista).</summary>

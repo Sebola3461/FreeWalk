@@ -3,7 +3,7 @@ using MelonLoader;
 using PBSLoaderCommonUtils;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(AndarAPe.AndarAPeMod), "FreeWalk", "0.2.0", "nzrn")]
+[assembly: MelonInfo(typeof(AndarAPe.AndarAPeMod), "FreeWalk", "0.2.1", "nzrn")]
 [assembly: MelonGame(null, "Proton Bus Simulator")]
 
 namespace AndarAPe
